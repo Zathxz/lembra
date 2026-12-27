@@ -1,8 +1,8 @@
 // Lembra: guarda a conversa no Obsidian, lembra na próxima e limpa quando enche.
 // Roda dentro do Claude Code: não precisa instalar mais nada e não usa rede própria. O resumo usa a sua conta do Claude.
 import {
-  aplicar, continuacaoServe, lerJson, nomeSeguro, notaNova, paraLembrar, pastaDaNota, PEDIDO_DE_CONTINUACAO, pedidoDeResumo,
-  semSegredo, textoDaContinuacao, trecho,
+  aplicar, aplicarSobre, buscarAntigos, continuacaoServe, lerJson, nomeSeguro, NOTA_SOBRE, notaNova, paraLembrar, pastaDaNota, PEDIDO_DE_CONTINUACAO, pedidoDeResumo,
+  raizPrincipal, semSegredo, textoDaContinuacao, trecho,
 } from './memoria.js'
 
 const HORA = 3600000
@@ -58,7 +58,9 @@ async function base($) {
 async function lugar($) {
   const b = await base($)
   if (!b) return null
-  const raiz = barra(await $.session.root())
+  let raiz = barra(await $.session.root())
+  try { raiz = barra((await $.session.repo())?.root || raiz) } catch { /* fora de repositório */ }
+  raiz = barra(raizPrincipal(raiz, await ler($, `${raiz}/.git`)))
   const nome = nomeSeguro(raiz.split('/').pop())
   for (let n = 1; n < 50; n++) {
     const pasta = `${b}/${nome}${n > 1 ? ` (${n})` : ''}`
@@ -75,16 +77,29 @@ async function lugar($) {
   return null
 }
 
+// Claude, Codex e outras IAs podem gravar ao mesmo tempo: quem cria este arquivo tem a vez.
+async function comVez($, pasta, f) {
+  const vez = `${pasta}/.lembra-ocupado`
+  for (let n = 0; ; n++) {
+    let minha = false
+    try { minha = (await $.fs.write(vez, String(Date.now()), { ifVersion: 0 })).isSet } catch { /* outra IA acabou de criar */ }
+    if (minha) break
+    try { if (Date.now() - (await $.fs.stat(vez)).mtimeMs > 30000) await $.fs.remove(vez) } catch { /* já liberaram */ }
+    if (n >= 60) throw new Error('outra conversa está gravando')
+    await $.clock.sleep(200)
+  }
+  try { return await f() } finally { try { await $.fs.remove(vez) } catch { /* já saiu */ } }
+}
+
 // Lê, muda e grava só se ninguém mexeu no meio. Se a pessoa salvou a nota nesse instante, começa de novo com o texto dela.
-async function mudarNota($, l, mudar) {
+async function mudarNota($, caminho, nova, mudar) {
   for (let vez = 0; vez < 5; vez++) {
     let versao = 0
-    try { versao = (await $.fs.stat(l.caminho)).version ?? null } catch { /* ainda não existe */ }
-    const nota = versao === 0 ? notaNova(l.nome, l.raiz) : await $.fs.read(l.caminho)
-    const r = mudar(nota)
-    if (!r.mudou) return r
+    try { versao = (await $.fs.stat(caminho)).version ?? null } catch { /* ainda não existe */ }
+    const r = mudar(versao === 0 ? nova : await $.fs.read(caminho))
+    if (!r.feito.length && !r.mudou) return r
     if (versao === null) throw new Error('não deu para conferir a nota antes de gravar')
-    if ((await $.fs.write(l.caminho, r.nota, { ifVersion: versao })).isSet) return r
+    if ((await $.fs.write(caminho, r.nota, { ifVersion: versao })).isSet) return r
     await $.clock.sleep(150 * (vez + 1))
   }
   throw new Error('a nota estava sendo editada')
@@ -108,16 +123,18 @@ async function guardar($, { mensagens } = {}) {
   const novo = trecho(todas.slice(inicio))
   if (!novo) return { ok: true, feito: [] }
   const nota = (await ler($, l.caminho)) ?? notaNova(l.nome, l.raiz)
-  const r = await $.model.complete({ model: String(opcoes.modelo || 'haiku'), prompt: pedidoDeResumo(semSegredo(nota), trecho(todas.slice(Math.max(0, inicio - 6), inicio), 4000), novo), maxTokens: 2000 }, { timeoutMs: 90000 })
+  const sobre = `${await base($)}/Sobre você.md`
+  const r = await $.model.complete({ model: String(opcoes.modelo || 'haiku'), prompt: pedidoDeResumo(semSegredo(nota), trecho(todas.slice(Math.max(0, inicio - 6), inicio), 4000), novo, semSegredo((await ler($, sobre)) || '')), maxTokens: 2000 }, { timeoutMs: 90000 })
   if (!r.isAnswered) return { ok: false, motivo: `o resumo falhou (${r.reason || 'sem resposta'})` } // não marca como visto: tenta de novo no próximo
   const m = lerJson(r.text)
   if (!m) return { ok: false, motivo: 'o resumo veio ilegível' }
-  const { feito } = await mudarNota($, l, (n) => aplicar(n, m, dia()))
+  const { feito } = await comVez($, l.pasta, () => mudarNota($, l.caminho, notaNova(l.nome, l.raiz), (n) => aplicar(n, m, dia())))
+  if (Array.isArray(m.sobre_voce) && m.sobre_voce.length) feito.push(...(await comVez($, `${await base($)}`, () => mudarNota($, sobre, NOTA_SOBRE, (n) => aplicarSobre(n, m, dia())))).feito.map((f) => `Sobre você: ${f.replace(/^Preferências: /, '')}`))
   if (feito.length) {
     const chaveDoDiario = `diario:${id}`
     let diario = await $.store.get(chaveDoDiario)
     if (!diario) { diario = `${l.pasta}/Conversas/${carimbo()} ${id.slice(0, 8)}.md`; await $.store.set(chaveDoDiario, diario) }
-    const antes = (await ler($, diario)) ?? `# Conversa de ${dia()}\n\nProjeto: [[Lembra/${l.pasta.split('/').pop()}/Memória|${l.nome}]]\n`
+    const antes = (await ler($, diario)) ?? `# Conversa de ${dia()} com o Claude\n\nProjeto: [[Lembra/${l.pasta.split('/').pop()}/Memória|${l.nome}]]\n`
     await $.fs.write(diario, `${antes.replace(/\s*$/, '')}\n\n**${carimbo().slice(11)}**\n${feito.map((f) => `- ${f}`).join('\n')}\n`)
   }
   await $.store.set(`visto:${id}`, todas.length)
@@ -201,7 +218,7 @@ export function register(on, options = {}) {
     try {
       const l = await lugar($)
       const nota = l && await ler($, l.caminho)
-      const texto = nota && paraLembrar(nota, l.caminho)
+      const texto = l && paraLembrar(nota, l.caminho, undefined, await ler($, `${await base($)}/Sobre você.md`))
       if (texto) return { ...r, blocks: [...r.blocks, { name: 'lembra', text: texto }] }
     } catch { /* sem memória, a conversa segue normal */ }
     return r
@@ -221,7 +238,11 @@ export function register(on, options = {}) {
           if (Date.now() - c.quando < HORA) extra.push(c.texto)
         }
       }
-      if (l && opcoes.recados === true && e.command === undefined) {
+      if (l && e.command === undefined) {
+      const antigos = buscarAntigos(await ler($, l.caminho), e.text)
+      if (antigos) extra.push(antigos)
+    }
+    if (l && opcoes.recados === true && e.command === undefined) {
         const pasta = `${await base($)}/Recados`
         const lidos = (await $.store.get('recados')) || []
         const meu = (await $.session.id()).slice(0, 8)

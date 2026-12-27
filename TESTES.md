@@ -1,3 +1,23 @@
+# Testes da versão 0.2.0
+
+27/12/2026, Windows 11. Claude Code 2.1.358 (Haiku) e codex-cli 0.174.0-alpha.17 (gpt-5.6-luna). Cofres e textos inventados.
+
+| O quê | Resultado |
+|---|---|
+| Codex de verdade guarda sozinho | passou: 3 itens certos, 1 deles em "Sobre você". Os gatilhos entraram só no comando de teste, sem a aceitação em `/hooks` |
+| Claude lê o que o Codex guardou, e o contrário | passou nos dois sentidos, inclusive com decisão mudada |
+| Gemini CLI e Cursor | só com programas de mentira, no formato dos guias oficiais. **Não testado nos programas de verdade** |
+| Resumo falha ou a IA fecha no meio | passou: ficou na fila e entrou depois (programa de mentira) |
+| Item antigo volta quando o assunto volta | passou (programa de mentira) |
+| Instalador: preserva o que existe, não repete, desliga | passou numa pasta de usuário inventada |
+| Limpeza no Claude, com o código novo | passou: limpou e continuou. Parou na pergunta de permissão do próprio Claude, como deve ser, e o teste foi encerrado ali |
+
+Automáticos: `claude plugin test plugin`, 17 de 17; `node --test plugin/tests/outras.test.mjs`, 7 de 7.
+
+**Não testado:** Mac, Linux, Gemini e Cursor de verdade, aplicativo do Claude, VS Code, cofre em pasta sincronizada, conversa chegando de fato a 90%.
+
+---
+
 # Testes da versão 0.1.0
 
 27/12/2026, Windows 11, Claude Code 2.1.352 e 2.1.358, modelo Haiku, cofres de teste.

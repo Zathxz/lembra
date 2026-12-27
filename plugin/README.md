@@ -1,36 +1,52 @@
 # Lembra
 
-Memória do Claude no seu Obsidian. Instale e converse normalmente: o que você decide, aprende e deixa para depois vira nota no seu cofre, e a próxima conversa já começa sabendo.
+Memória das suas IAs no seu Obsidian. Instale e converse normalmente: o que você decide, aprende e deixa para depois vira nota no seu cofre. A próxima conversa já começa sabendo, mesmo em outra IA.
 
-*Memory for Claude Code in your own Obsidian vault: it saves decisions, learnings and to-dos after each answer, recalls them in new conversations, and clears and continues the conversation by itself when it fills up. Interface in Portuguese.*
+*Shared memory for Claude Code, Codex, Gemini CLI and Cursor in your own Obsidian vault: it saves decisions, learnings and to-dos after each answer and recalls them in new conversations. In Claude Code it also clears and continues the conversation by itself when it fills up. Interface in Portuguese.*
 
 ## Instalar
 
-Precisa do Claude Code 2.1.293 ou mais novo e do Obsidian comum, sem nenhum plugin.
+O Obsidian fica como é, sem nenhum plugin. Baixe esta pasta e escolha:
 
-1. No Claude Code: `/plugin marketplace add <pasta ou endereço deste projeto>`
-2. Depois: `/plugin install lembra@lembra`
-3. Abra uma conversa nova. Se você só tem um cofre no Obsidian, já está pronto. Se tem mais de um, escreva `/lembra pasta CAMINHO-DO-COFRE`.
+- **Só o Claude**, sem instalar mais nada (Claude Code 2.1.293 ou mais novo): `/plugin marketplace add PASTA` e depois `/plugin install lembra@lembra`.
+- **Todas as IAs do computador**, com o Node 18 ou mais novo: `node plugin/instalar.mjs`. Ele acha as IAs e o cofre, mostra o plano e pergunta antes.
+
+Para desligar tudo: `node plugin/instalar.mjs --tirar`. As notas ficam.
+
+## O que faz em cada IA
+
+| | Guarda e lembra | Limpa e continua sozinho |
+|---|---|---|
+| Claude Code | sim | sim |
+| Codex | sim, depois de aceitar em `/hooks` | não: ele mesmo resume quando enche, e a memória volta a entrar |
+| Gemini CLI | sim | não |
+| Cursor | sim, com o `cursor-agent` instalado | não |
+| Sites (ChatGPT, Gemini no navegador) | não | não |
+
+O que já foi testado de verdade está em `TESTES.md`.
 
 ## O que ele faz
 
 - **Guarda:** depois de cada resposta, lê só a parte nova da conversa e anota o que vale lembrar.
 - **Lembra:** cada conversa nova começa com a memória daquele projeto. Um projeto não vê a memória do outro.
-- **Limpa aos 90%:** salva, limpa e continua na mesma conversa, só com o que você já tinha pedido.
-- **Recados entre IAs:** opcional e desligado. Ligado, o Claude lê recados deixados em `Lembra/Recados`.
+- **Conhece você:** o que você disser que vale sempre fica em `Sobre você.md` e entra em todos os projetos.
+- **Acha o antigo:** quando a memória cresce, os itens velhos saem do começo e voltam quando o assunto aparece.
+- **Não perde:** se a IA fechar no meio, a conversa espera e é guardada depois.
+- **Recados entre IAs:** opcional e desligado, só no Claude. Ligado, ele lê recados deixados em `Lembra/Recados`.
 
 ## Onde fica
 
 ```
 Seu cofre/Lembra/
+  Sobre você.md      seu jeito, vale para tudo
   Nome do projeto/
     Memória.md       a nota principal: edite à vontade
-    Conversas/       o que cada conversa acrescentou
+    Conversas/       o que cada conversa acrescentou, e em qual IA
     Continuações/    o que foi salvo antes de cada limpeza
   Recados/           só se você ligar
 ```
 
-## Comandos
+## Comandos no Claude
 
 | Comando | O que faz |
 |---|---|
@@ -44,10 +60,12 @@ Opções em `/config`: pasta, limpeza automática, porcentagem, recados e o mode
 
 ## Bom saber
 
-- O resumo usa a sua conta do Claude e gasta um pouco da cota (modelo Haiku, por padrão). Nada vai para outro lugar.
+- O resumo é feito pela mesma IA da conversa, com a sua conta, e gasta um pouco da cota. Nada vai para outra empresa. No Codex, dá para escolher um modelo mais barato em `~/.lembra/config.json`: `"modelo_codex": "NOME"`.
 - Senhas e chaves com formato conhecido são trocadas por `[segredo removido]`. Nenhum filtro pega tudo: não escreva senhas na conversa.
 - Só guarda o que for conversado depois de instalado.
 - A limpeza automática espera agentes e comandos em segundo plano terminarem, até 94%.
-- Para desligar: `/plugin disable lembra@lembra`. As notas continuam suas.
+- Fora do Claude, o que espera para ser guardado fica em `~/.lembra`. Para ver: `node ~/.lembra/programa/outras/lembra.mjs estado`.
+
+Ideias estudadas para a versão 0.2: [ai-memory](https://github.com/akitaonrails/ai-memory) (MIT) e [agentcairn](https://github.com/ccf/agentcairn) (Apache-2.0). Nenhum código foi copiado.
 
 Licença MIT.
