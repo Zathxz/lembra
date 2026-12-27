@@ -14,7 +14,9 @@
 
 Automáticos: `claude plugin test plugin`, 17 de 17; `node --test plugin/tests/outras.test.mjs`, 8 de 8.
 
-**Não testado:** Mac, Linux, Gemini e Cursor de verdade, aplicativo do Claude, VS Code, cofre em pasta sincronizada, conversa chegando de fato a 90%.
+**No GitHub, em máquinas limpas:** os dois passaram em Windows e Linux (Node 18 e 24). No Mac, veja a aba Actions. Também passou: instalar pelo endereço do GitHub numa configuração vazia do Claude, e guardar numa conversa comum depois de instalado.
+
+**Não testado:** uso real no Mac e no Linux, Gemini e Cursor de verdade, aplicativo do Claude, VS Code, cofre em pasta sincronizada, conversa chegando de fato a 90%.
 
 ---
 
