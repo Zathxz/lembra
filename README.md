@@ -6,10 +6,24 @@ Memória das suas IAs no seu Obsidian. Instale e converse normalmente: o que voc
 
 ## Instalar
 
-O Obsidian fica como é, sem nenhum plugin. Baixe esta pasta e escolha:
+O Obsidian fica como é, sem nenhum plugin.
 
-- **Só o Claude**, sem instalar mais nada (Claude Code 2.1.293 ou mais novo): `/plugin marketplace add PASTA` e depois `/plugin install lembra@lembra`.
-- **Todas as IAs do computador**, com o Node 18 ou mais novo: `node plugin/instalar.mjs`. Ele acha as IAs e o cofre, mostra o plano e pergunta antes.
+**Só no Claude Code** (2.1.293 ou mais novo), sem instalar mais nada. Escreva na conversa:
+
+```
+/plugin marketplace add verobezileonardo-stack/lembra
+/plugin install lembra@lembra
+```
+
+**No Claude, Codex, Gemini CLI e Cursor**, com o [Node](https://nodejs.org) 18 ou mais novo. No terminal:
+
+```
+git clone https://github.com/verobezileonardo-stack/lembra
+cd lembra
+node plugin/instalar.mjs
+```
+
+Ele acha as IAs e o cofre, mostra o plano e pergunta antes. Tem mais de um cofre? No Claude, escreva `/lembra pasta CAMINHO`.
 
 Para desligar tudo: `node plugin/instalar.mjs --tirar`. As notas ficam.
 
@@ -23,7 +37,7 @@ Para desligar tudo: `node plugin/instalar.mjs --tirar`. As notas ficam.
 | Cursor | sim, com o `cursor-agent` instalado | não |
 | Sites (ChatGPT, Gemini no navegador) | não | não |
 
-O que já foi testado de verdade está em `TESTES.md`.
+O que já foi testado de verdade está em [TESTES.md](https://github.com/verobezileonardo-stack/lembra/blob/main/TESTES.md).
 
 ## O que ele faz
 
@@ -69,4 +83,4 @@ Opções em `/config`: pasta, limpeza automática, porcentagem, recados e o mode
 
 Ideias estudadas para a versão 0.2: [ai-memory](https://github.com/akitaonrails/ai-memory) (MIT) e [agentcairn](https://github.com/ccf/agentcairn) (Apache-2.0). Nenhum código foi copiado.
 
-Licença MIT.
+Quer melhorar? Veja [CONTRIBUTING.md](https://github.com/verobezileonardo-stack/lembra/blob/main/CONTRIBUTING.md). Licença MIT.

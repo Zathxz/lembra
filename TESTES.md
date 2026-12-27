@@ -12,7 +12,7 @@
 | Instalador: preserva o que existe, não repete, desliga | passou numa pasta de usuário inventada |
 | Limpeza no Claude, com o código novo | passou: limpou e continuou. Parou na pergunta de permissão do próprio Claude, como deve ser, e o teste foi encerrado ali |
 
-Automáticos: `claude plugin test plugin`, 17 de 17; `node --test plugin/tests/outras.test.mjs`, 7 de 7.
+Automáticos: `claude plugin test plugin`, 17 de 17; `node --test plugin/tests/outras.test.mjs`, 8 de 8.
 
 **Não testado:** Mac, Linux, Gemini e Cursor de verdade, aplicativo do Claude, VS Code, cofre em pasta sincronizada, conversa chegando de fato a 90%.
 
