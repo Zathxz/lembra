@@ -2,9 +2,16 @@
   "name": "lembra",
   "version": "0.2.0",
   "description": "Guarda no seu Obsidian o que foi decidido na conversa, lembra na próxima e limpa sozinho quando enche",
-  "author": { "name": "Lembra" },
+  "author": {
+    "name": "Lembra"
+  },
   "license": "MIT",
-  "keywords": ["memory", "obsidian", "memoria", "context"],
+  "keywords": [
+    "memory",
+    "obsidian",
+    "memoria",
+    "context"
+  ],
   "userConfig": {
     "cofre": {
       "type": "directory",
@@ -36,6 +43,12 @@
       "title": "Modelo que resume",
       "description": "Escolhe o que vale guardar depois de cada resposta. Gasta um pouco da sua cota",
       "default": "haiku"
+    },
+    "automaticas": {
+      "type": "boolean",
+      "title": "Guardar conversas de robôs",
+      "description": "Inclui o que programas rodam sozinhos (claude -p) e conversas em pastas temporárias",
+      "default": false
     }
   }
 }

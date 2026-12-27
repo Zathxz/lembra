@@ -63,6 +63,7 @@ Opções em `/config`: pasta, limpeza automática, porcentagem, recados e o mode
 - O resumo é feito pela mesma IA da conversa, com a sua conta, e gasta um pouco da cota. Nada vai para outra empresa. No Codex, dá para escolher um modelo mais barato em `~/.lembra/config.json`: `"modelo_codex": "NOME"`.
 - Senhas e chaves com formato conhecido são trocadas por `[segredo removido]`. Nenhum filtro pega tudo: não escreva senhas na conversa.
 - Só guarda o que for conversado depois de instalado.
+- Conversas de robôs (`claude -p`) e em pastas temporárias não entram. Para incluir, ligue "Guardar conversas de robôs".
 - A limpeza automática espera agentes e comandos em segundo plano terminarem, até 94%.
 - Fora do Claude, o que espera para ser guardado fica em `~/.lembra`. Para ver: `node ~/.lembra/programa/outras/lembra.mjs estado`.
 

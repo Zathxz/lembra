@@ -30,12 +30,13 @@ function mundo(resumo) {
     instalar: (...a) => m.node([path.join(RAIZ, 'instalar.mjs'), ...a]),
     chamar: (ia, acao, d, mais) => JSON.parse(m.node([path.join(lar, '.lembra/programa/outras/lembra.mjs'), ia, acao], d, mais)),
     trabalhar: () => m.node([path.join(lar, '.lembra/programa/outras/lembra.mjs'), 'trabalhar']),
+    config: (x) => { const p = path.join(lar, '.lembra/config.json'); fs.writeFileSync(p, JSON.stringify({ ...JSON.parse(fs.readFileSync(p, 'utf8')), ...x })) },
     fila: () => fs.readdirSync(path.join(lar, '.lembra/fila')).length,
   }
   m.resumo(resumo || {})
   return m
 }
-const instalado = (r) => { const m = mundo(r); m.instalar('--sim', '--cofre', path.join(m.t, 'cofre'), '--ias', 'codex,gemini,cursor'); return m }
+const instalado = (r) => { const m = mundo(r); m.instalar('--sim', '--cofre', path.join(m.t, 'cofre'), '--ias', 'codex,gemini,cursor'); m.config({ automaticas: true }); return m }
 const onde = (m, p = 'proj/loja') => path.join(m.t, p)
 
 const FORMATO = {
@@ -85,6 +86,13 @@ test('o resumo não guarda a si mesmo, e entrada ruim não quebra a IA', () => {
   const m = instalado()
   assert.deepEqual(m.chamar('codex', 'resposta', { session_id: 'a', last_assistant_message: 'x' }, { LEMBRA_FILHO: '1' }), {})
   assert.deepEqual(m.chamar('codex', 'resposta', 'lixo'), {})
+  assert.equal(fs.existsSync(path.join(m.t, 'lar/.lembra/fila')), false)
+})
+
+test('conversa em pasta temporária não entra, a não ser que a pessoa ligue', () => {
+  const m = instalado()
+  m.config({ automaticas: false })
+  assert.deepEqual(m.chamar('codex', 'resposta', { session_id: 'a', cwd: onde(m), last_assistant_message: 'x' }), {})
   assert.equal(fs.existsSync(path.join(m.t, 'lar/.lembra/fila')), false)
 })
 

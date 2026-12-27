@@ -47,6 +47,15 @@ async function cofre($) {
   return todos.length === 1 ? todos[0] : null
 }
 
+// Robô: `claude -p` e programas que usam o SDK, ou conversa numa pasta temporária. Não entra na memória, a não ser que a pessoa ligue.
+async function robo($) {
+  if (opcoes.automaticas === true) return false
+  if (String((await $.env.get('CLAUDE_CODE_ENTRYPOINT')) || '').startsWith('sdk')) return true
+  const onde = barra(await $.session.root()).toLowerCase()
+  for (const t of [await $.env.get('TEMP'), await $.env.get('TMPDIR'), '/tmp', '/private/tmp']) if (t && `${onde}/`.startsWith(`${barra(t).toLowerCase()}/`)) return true
+  return false
+}
+
 async function base($) {
   const c = await cofre($)
   if (!c) return null
@@ -106,6 +115,7 @@ async function mudarNota($, caminho, nova, mudar) {
 }
 
 async function guardar($, { mensagens } = {}) {
+  if (await robo($)) return { ok: true, feito: [] }
   const l = await lugar($)
   if (!l) {
     if (!avisado) avisar($, 'escolha o cofre do Obsidian com /lembra pasta CAMINHO. Nada está sendo guardado.')
@@ -216,7 +226,7 @@ export function register(on, options = {}) {
   on('prompt.context', async ($, e, next) => {
     const r = await next(e)
     try {
-      const l = await lugar($)
+      const l = !(await robo($)) && await lugar($)
       const nota = l && await ler($, l.caminho)
       const texto = l && paraLembrar(nota, l.caminho, undefined, await ler($, `${await base($)}/Sobre você.md`))
       if (texto) return { ...r, blocks: [...r.blocks, { name: 'lembra', text: texto }] }
@@ -230,7 +240,7 @@ export function register(on, options = {}) {
     turnos++
     const extra = []
     try {
-      const l = await lugar($)
+      const l = !(await robo($)) && await lugar($)
       if (l && !limpando) {
         const c = await $.store.get(`continuar:${l.raiz}`)
         if (c) {
@@ -258,13 +268,13 @@ export function register(on, options = {}) {
   on('classic.Stop', async ($, e, next) => { emSegundoPlano = (e.background_tasks || []).length; return next(e) })
 
   on('turn.complete', async ($, e, next) => {
+    let mensagens // lidas antes de seguir: `claude -p` desmonta a conversa logo depois
+    if (e.agentId === undefined && !limpando) try { mensagens = await $.session.messages() } catch { /* lê depois */ }
     const r = await next(e)
     if (e.agentId !== undefined || limpando) return r
-    const p = naFila($, () => guardar($))
-    let semTela = false
-    try { semTela = (await $.session.surfaces()).length === 0 } catch { /* segue como se tivesse */ }
-    if (semTela) { await p; return r } // `claude -p` fecha logo depois da resposta
-    if (e.reason === 'answer') {
+    const p = naFila($, () => guardar($, { mensagens }))
+    if (String((await $.env.get('CLAUDE_CODE_ENTRYPOINT')) || '').startsWith('sdk')) { await p; return r } // `claude -p` fecha logo depois da resposta
+    if (e.reason === 'answer' && !(await robo($))) {
       $.clock.after(1500, async () => {
         try {
           if (limpando) return

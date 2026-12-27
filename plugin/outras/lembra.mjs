@@ -113,7 +113,17 @@ function responder(ia, evento, texto) {
   return { hookSpecificOutput: { hookEventName: evento, additionalContext: texto } }
 }
 
+// Conversa em pasta temporária é quase sempre de robô: não entra na memória, a não ser com "automaticas": true em config.json.
+function robo(onde) {
+  if (config().automaticas === true) return false
+  let p = path.resolve(onde)
+  try { p = fs.realpathSync.native(p) } catch { /* usa como veio */ }
+  const dentro = (t) => { try { return `${barra(p)}/`.toLowerCase().startsWith(`${barra(fs.realpathSync.native(t))}/`.toLowerCase()) } catch { return false } }
+  return dentro(os.tmpdir()) || (process.platform !== 'win32' && dentro('/tmp'))
+}
+
 export function atender(ia, acao, d) {
+  if (robo(ondeDe(d))) return {}
   const evento = d.hook_event_name
   if (acao === 'inicio') {
     const l = lugar(ondeDe(d))
