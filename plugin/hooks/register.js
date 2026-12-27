@@ -1,8 +1,8 @@
 // Lembra: guarda a conversa no Obsidian, lembra na próxima e limpa quando enche.
 // Roda dentro do Claude Code: não precisa instalar mais nada e não usa rede própria. O resumo usa a sua conta do Claude.
 import {
-  aplicar, aplicarSobre, buscarAntigos, continuacaoServe, lerJson, nomeSeguro, NOTA_SOBRE, notaNova, paraLembrar, pastaDaNota, PEDIDO_DE_CONTINUACAO, pedidoDeResumo,
-  raizPrincipal, semSegredo, textoDaContinuacao, trecho,
+  aplicar, aplicarSobre, buscarAntigos, continuacaoServe, ESPERA, falasDe, lerJson, LOTE, nomeSeguro, NOTA_SOBRE, notaNova, paraLembrar, pastaDaNota, PEDIDO_DE_CONTINUACAO, pedidoDeResumo,
+  raizPrincipal, recente, semSegredo, textoDaContinuacao, trecho,
 } from './memoria.js'
 
 const HORA = 3600000
@@ -20,8 +20,12 @@ let piso = null // quanto a conversa ocupa logo depois de limpa
 let avisado = false
 let ultimo = 'nada guardado ainda'
 let espera = 'ainda não precisou'
+let relogio = null
+let sobrasVistas = false
 
 const avisar = ($, t) => { try { $.ui.toast(`Lembra: ${t}`, { timeoutMs: 8000 }) } catch { /* sem tela */ } }
+
+const casa = async ($) => barra((await $.env.get('USERPROFILE')) || (await $.env.get('HOME')) || '')
 
 async function ler($, caminho) {
   try { return await $.fs.read(caminho) } catch { return null }
@@ -29,10 +33,10 @@ async function ler($, caminho) {
 
 // O cofre: o que a pessoa escolheu; senão, o único que o Obsidian conhece.
 async function cofres($) {
-  const casa = barra((await $.env.get('USERPROFILE')) || (await $.env.get('HOME')) || '')
+  const lar = await casa($)
   const dados = await $.env.get('APPDATA')
-  const lugares = [dados && `${barra(dados)}/obsidian/obsidian.json`, `${casa}/Library/Application Support/obsidian/obsidian.json`,
-    `${casa}/.config/obsidian/obsidian.json`, `${casa}/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json`]
+  const lugares = [dados && `${barra(dados)}/obsidian/obsidian.json`, `${lar}/Library/Application Support/obsidian/obsidian.json`,
+    `${lar}/.config/obsidian/obsidian.json`, `${lar}/.var/app/md.obsidian.Obsidian/config/obsidian/obsidian.json`]
   for (const l of lugares) {
     const t = l && await ler($, l)
     if (t) try { return Object.values(JSON.parse(t).vaults || {}).map((v) => barra(v.path)) } catch { /* arquivo de outro formato */ }
@@ -114,7 +118,55 @@ async function mudarNota($, caminho, nova, mudar) {
   throw new Error('a nota estava sendo editada')
 }
 
-async function guardar($, { mensagens } = {}) {
+// ---------- fila: o que já foi dito e ainda não virou nota. A mesma pasta serve às outras IAs. ----------
+const pastaDaFila = async ($) => `${await casa($)}/.lembra/fila`
+
+async function lerFila($, raiz, menos) {
+  const pasta = await pastaDaFila($)
+  let nomes = []
+  try { nomes = (await $.fs.list(pasta)).map((x) => (typeof x === 'string' ? x : x.name)).filter((n) => n.endsWith('.jsonl') && !n.includes(menos)) } catch { /* ainda não existe */ }
+  const achados = []
+  for (const n of nomes) {
+    const falas = ((await ler($, `${pasta}/${n}`)) || '').split('\n').flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
+    if (falas.length && String(falas.at(-1).raiz).toLowerCase() === raiz.toLowerCase()) achados.push({ nome: n, caminho: `${pasta}/${n}`, falas, quando: (await $.fs.stat(`${pasta}/${n}`)).mtimeMs })
+  }
+  return achados.sort((a, b) => a.quando - b.quando)
+}
+
+// O pedaço da conversa que ainda não virou nota.
+async function novas($, id, todas) {
+  let inicio = (await $.store.get(`visto:${id}`)) ?? -1
+  if (inicio < 0 || inicio > todas.length) { // primeira vez nesta conversa, ou ela encolheu: começa no último pedido da pessoa
+    inicio = todas.length
+    while (inicio > 0) { inicio--; if (todas[inicio].role === 'user' && todas[inicio].text && !todas[inicio].toolResults?.length) break }
+    await $.store.set(`visto:${id}`, inicio)
+  }
+  return { falas: falasDe(todas.slice(inicio)), antes: trecho(todas.slice(Math.max(0, inicio - 4), inicio), 1500) }
+}
+
+// Depois de cada resposta: sem modelo, sem gasto. Só anota na fila e diz se já dá um lote.
+async function esperarLote($, mensagens) {
+  if (await robo($)) return false
+  const l = await lugar($)
+  if (!l) return true // guardar() explica o que falta
+  const id = await $.session.id()
+  const todas = mensagens || await $.session.messages()
+  const { falas } = await novas($, id, todas)
+  if (!falas.length) return false
+  await $.fs.write(`${await pastaDaFila($)}/claude--${id}.jsonl`, falas.map((f) => JSON.stringify({ ...f, raiz: l.raiz, n: todas.length })).join('\n'))
+  return falas.reduce((s, f) => s + f.text.length, 0) >= LOTE
+}
+
+async function somarGasto($, u) {
+  const hoje = dia()
+  const g = await $.store.get('gasto')
+  const antes = g?.dia === hoje ? g : { dia: hoje, vezes: 0, tokens: 0 }
+  const n = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'].reduce((s, k) => s + (Number(u?.[k]) || 0), 0)
+  await $.store.set('gasto', { dia: hoje, vezes: antes.vezes + 1, tokens: antes.tokens + n })
+}
+
+// sobra: conversa que fechou antes de virar nota, lida da fila.
+async function guardar($, { mensagens, sobra } = {}) {
   if (await robo($)) return { ok: true, feito: [] }
   const l = await lugar($)
   if (!l) {
@@ -122,20 +174,18 @@ async function guardar($, { mensagens } = {}) {
     avisado = true
     return { ok: false, motivo: 'sem cofre' }
   }
-  const id = await $.session.id()
-  const todas = mensagens || await $.session.messages()
-  const guardado = await $.store.get(`visto:${id}`)
-  let inicio = guardado ?? -1
-  if (inicio < 0 || inicio > todas.length) { // primeira vez nesta conversa, ou ela encolheu: começa no último pedido da pessoa
-    inicio = todas.length
-    while (inicio > 0) { inicio--; if (todas[inicio].role === 'user' && todas[inicio].text && !todas[inicio].toolResults?.length) break }
-  }
-  const novo = trecho(todas.slice(inicio))
+  const id = sobra ? sobra.nome.replace(/^claude--|\.jsonl$/g, '') : await $.session.id()
+  const todas = sobra ? [] : mensagens || await $.session.messages()
+  const { falas, antes } = sobra ? { falas: sobra.falas, antes: '' } : await novas($, id, todas)
+  const total = sobra ? Number(sobra.falas.at(-1).n) || 0 : todas.length
+  const daFila = sobra ? sobra.caminho : `${await pastaDaFila($)}/claude--${id}.jsonl`
+  const novo = trecho(falas)
   if (!novo) return { ok: true, feito: [] }
   const nota = (await ler($, l.caminho)) ?? notaNova(l.nome, l.raiz)
   const sobre = `${await base($)}/Sobre você.md`
-  const r = await $.model.complete({ model: String(opcoes.modelo || 'haiku'), prompt: pedidoDeResumo(semSegredo(nota), trecho(todas.slice(Math.max(0, inicio - 6), inicio), 4000), novo, semSegredo((await ler($, sobre)) || '')), maxTokens: 2000 }, { timeoutMs: 90000 })
+  const r = await $.model.complete({ model: String(opcoes.modelo || 'haiku'), prompt: pedidoDeResumo(semSegredo(nota), antes, novo, semSegredo((await ler($, sobre)) || '')), effort: 'low', maxTokens: 2000 }, { timeoutMs: 90000 })
   if (!r.isAnswered) return { ok: false, motivo: `o resumo falhou (${r.reason || 'sem resposta'})` } // não marca como visto: tenta de novo no próximo
+  await somarGasto($, r.usage)
   const m = lerJson(r.text)
   if (!m) return { ok: false, motivo: 'o resumo veio ilegível' }
   const { feito } = await comVez($, l.pasta, () => mudarNota($, l.caminho, notaNova(l.nome, l.raiz), (n) => aplicar(n, m, dia())))
@@ -144,12 +194,21 @@ async function guardar($, { mensagens } = {}) {
     const chaveDoDiario = `diario:${id}`
     let diario = await $.store.get(chaveDoDiario)
     if (!diario) { diario = `${l.pasta}/Conversas/${carimbo()} ${id.slice(0, 8)}.md`; await $.store.set(chaveDoDiario, diario) }
-    const antes = (await ler($, diario)) ?? `# Conversa de ${dia()} com o Claude\n\nProjeto: [[Lembra/${l.pasta.split('/').pop()}/Memória|${l.nome}]]\n`
-    await $.fs.write(diario, `${antes.replace(/\s*$/, '')}\n\n**${carimbo().slice(11)}**\n${feito.map((f) => `- ${f}`).join('\n')}\n`)
+    const texto = (await ler($, diario)) ?? `# Conversa de ${dia()} com o Claude\n\nProjeto: [[Lembra/${l.pasta.split('/').pop()}/Memória|${l.nome}]]\n`
+    await $.fs.write(diario, `${texto.replace(/\s*$/, '')}\n\n**${carimbo().slice(11)}**\n${feito.map((f) => `- ${f}`).join('\n')}\n`)
   }
-  await $.store.set(`visto:${id}`, todas.length)
+  await $.store.set(`visto:${id}`, total)
+  try { await $.fs.remove(daFila) } catch { /* não chegou a entrar na fila */ }
   ultimo = `${carimbo()}, ${feito.length} ${feito.length === 1 ? 'item' : 'itens'}`
   return { ok: true, feito, caminho: l.caminho }
+}
+
+// Uma vez por conversa: resume o que outra conversa do Claude, neste projeto, deixou para trás.
+async function guardarSobras($) {
+  if (await robo($)) return
+  const l = await lugar($)
+  if (!l) return
+  for (const s of (await lerFila($, l.raiz, await $.session.id())).filter((x) => x.nome.startsWith('claude--') && Date.now() - x.quando > ESPERA)) await naFila($, () => guardar($, { sobra: s }))
 }
 
 function naFila($, f) {
@@ -228,7 +287,8 @@ export function register(on, options = {}) {
     try {
       const l = !(await robo($)) && await lugar($)
       const nota = l && await ler($, l.caminho)
-      const texto = l && paraLembrar(nota, l.caminho, undefined, await ler($, `${await base($)}/Sobre você.md`))
+      const cru = l ? recente((await lerFila($, l.raiz, await $.session.id())).flatMap((x) => x.falas)) : ''
+      const texto = l && paraLembrar(nota, l.caminho, undefined, await ler($, `${await base($)}/Sobre você.md`), cru)
       if (texto) return { ...r, blocks: [...r.blocks, { name: 'lembra', text: texto }] }
     } catch { /* sem memória, a conversa segue normal */ }
     return r
@@ -272,8 +332,16 @@ export function register(on, options = {}) {
     if (e.agentId === undefined && !limpando) try { mensagens = await $.session.messages() } catch { /* lê depois */ }
     const r = await next(e)
     if (e.agentId !== undefined || limpando) return r
-    const p = naFila($, () => guardar($, { mensagens }))
-    if (String((await $.env.get('CLAUDE_CODE_ENTRYPOINT')) || '').startsWith('sdk')) { await p; return r } // `claude -p` fecha logo depois da resposta
+    if (String((await $.env.get('CLAUDE_CODE_ENTRYPOINT')) || '').startsWith('sdk')) { await naFila($, () => guardar($, { mensagens })); return r } // `claude -p` fecha logo: guarda na hora
+    void naFila($, async () => {
+      relogio?.cancel()
+      relogio = null
+      if (await esperarLote($, mensagens)) return guardar($, { mensagens })
+      const vez = turnos
+      relogio = $.clock.after(ESPERA, () => { if (vez === turnos) void naFila($, () => guardar($)) }) // conversa parada: anota o que juntou
+      return { ok: true, feito: [] }
+    })
+    if (!sobrasVistas) { sobrasVistas = true; $.clock.after(3000, () => { void guardarSobras($).catch(() => {}) }) }
     if (e.reason === 'answer' && !(await robo($))) {
       $.clock.after(1500, async () => {
         try {
@@ -327,6 +395,8 @@ export function register(on, options = {}) {
     const l = await lugar($)
     if (!l) return { text: `Ainda não sei onde guardar. Escolha o cofre: /lembra pasta CAMINHO\nCofres que achei:\n${(await cofres($)).map((c) => `- ${c}`).join('\n') || '- nenhum'}` }
     const { percent } = (await $.session.usage()).context
-    return { text: `Notas deste projeto: ${l.caminho}\nÚltima vez: ${ultimo}\nConversa: ${percent ?? '?'}% cheia; limpeza ${opcoes.limpeza === false ? 'desligada' : `em ${Number(opcoes.limpar_em) || 90}% (${espera})`}\nRecados entre IAs: ${opcoes.recados === true ? 'ligados' : 'desligados'}` }
+    const g = await $.store.get('gasto')
+    const hoje = g?.dia === dia() ? g : { vezes: 0, tokens: 0 }
+    return { text: `Notas deste projeto: ${l.caminho}\nÚltima vez: ${ultimo}\nConversa: ${percent ?? '?'}% cheia; limpeza ${opcoes.limpeza === false ? 'desligada' : `em ${Number(opcoes.limpar_em) || 90}% (${espera})`}\nGasto do Lembra hoje: ${hoje.tokens} tokens em ${hoje.vezes} ${hoje.vezes === 1 ? 'anotação' : 'anotações'} (modelo ${opcoes.modelo || 'haiku'})\nRecados entre IAs: ${opcoes.recados === true ? 'ligados' : 'desligados'}` }
   })
 }

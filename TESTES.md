@@ -1,3 +1,19 @@
+# Testes da versão 0.2.1: gastar menos
+
+27/12/2026, Windows 11, Claude Haiku e Codex gpt-5.6-luna. A mesma conversa inventada, com 14 perguntas e 11 pontos que valem lembrar.
+
+| | 0.2.0 | 0.2.1 |
+|---|---|---|
+| Claude, tokens (entrada + saída) | 50.364 + 10.894, em 14 anotações | 13.270 + 2.983 e 13.289 + 3.391, em 3 (duas corridas) |
+| Codex, tokens | não corrido inteiro. Estimado em 310 mil: 19.145 medidos só para abrir cada anotação, vezes 14, mais o texto | 16.553 medidos, em 3 |
+| Pontos lembrados | 11 de 11 no Claude | 11 de 11 no Claude, nas duas corridas |
+
+Uma conversa só: outras podem economizar mais ou menos. Os pontos foram conferidos por palavra e por leitura.
+
+Também de verdade, no terminal: conversa fechada antes de virar nota, e a seguinte já sabia; limpeza e continuação com o código novo. Automáticos: 20 de 20 e 10 de 10. Mac, Windows e Linux passaram no GitHub com a 0.2.0.
+
+---
+
 # Testes da versão 0.2.0
 
 27/12/2026, Windows 11. Claude Code 2.1.358 (Haiku) e codex-cli 0.174.0-alpha.17 (gpt-5.6-luna). Cofres e textos inventados.

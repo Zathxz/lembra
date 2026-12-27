@@ -10,12 +10,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  aplicar, aplicarSobre, buscarAntigos, lerJson, nomeSeguro, NOTA_SOBRE, notaNova, paraLembrar, pastaDaNota, pedidoDeResumo, raizPrincipal,
-  semSegredo, trecho,
+  aplicar, aplicarSobre, buscarAntigos, ESPERA, falasDe, lerJson, LOTE, nomeSeguro, NOTA_SOBRE, notaNova, paraLembrar, pastaDaNota, pedidoDeResumo, raizPrincipal,
+  recente, semSegredo, trecho,
 } from '../hooks/memoria.js'
 
 export const CASA = process.env.LEMBRA_CASA || path.join(os.homedir(), '.lembra')
 const FILA = path.join(CASA, 'fila')
+const PAUSA = Number(process.env.LEMBRA_ESPERA_MS ?? ESPERA)
 const NOMES = { codex: 'Codex', gemini: 'Gemini', cursor: 'Cursor' }
 const barra = (p) => String(p).replace(/\\/g, '/').replace(/(?<!^[a-z]:)\/+$/i, '')
 const dois = (n) => String(n).padStart(2, '0')
@@ -96,11 +97,22 @@ const idDe = (d) => String(d.session_id || d.conversation_id || 'sem-id').replac
 const ondeDe = (d) => (d.workspace_roots?.[0] || d.cwd || process.cwd()).replace(/^\/([a-z]:)/i, '$1')
 
 function enfileirar(ia, d, falas) {
-  if (!falas.some((f) => f.text)) return
+  const boas = falasDe(falas)
+  if (!boas.length) return
   fs.mkdirSync(FILA, { recursive: true, mode: 0o700 })
-  const linhas = falas.filter((f) => f.text).map((f) => JSON.stringify({ ...f, text: semSegredo(f.text).slice(0, 60000), onde: ondeDe(d) })).join('\n')
-  fs.appendFileSync(path.join(FILA, `${ia}--${idDe(d)}.jsonl`), `${linhas}\n`, { mode: 0o600 })
+  const raiz = raizDoProjeto(ondeDe(d))
+  fs.appendFileSync(path.join(FILA, `${ia}--${idDe(d)}.jsonl`), boas.map((f) => `${JSON.stringify({ ...f, raiz })}\n`).join(''), { mode: 0o600 })
 }
+
+const lerFila = () => (fs.existsSync(FILA) ? fs.readdirSync(FILA) : []).filter((n) => n.endsWith('.jsonl')).flatMap((nome) => {
+  const p = path.join(FILA, nome)
+  const bruto = ler(p)
+  if (!bruto) return []
+  const falas = bruto.split('\n').flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
+  return falas.length ? [{ nome, p, bruto, falas, ia: nome.split('--')[0], parada: Date.now() - fs.statSync(p).mtimeMs, tamanho: falas.reduce((s, f) => s + String(f.text).length, 0) }] : []
+})
+// As do Claude quem resume é ele. As outras viram nota quando juntam um lote ou quando a conversa para.
+const pronta = (x) => NOMES[x.ia] && x.falas.some((f) => f.role === 'assistant') && (x.tamanho >= LOTE || x.parada >= PAUSA) || (NOMES[x.ia] && x.parada >= PAUSA + 600000)
 
 function chamarTrabalho() {
   if (process.env.LEMBRA_SEM_FILHO) return
@@ -127,8 +139,10 @@ export function atender(ia, acao, d) {
   const evento = d.hook_event_name
   if (acao === 'inicio') {
     const l = lugar(ondeDe(d))
-    if (fs.existsSync(FILA) && fs.readdirSync(FILA).length) chamarTrabalho() // sobra de uma conversa que fechou antes
-    return responder(ia, evento || 'SessionStart', l && paraLembrar(ler(l.caminho), l.caminho, undefined, ler(`${l.base}/Sobre você.md`)))
+    const fila = lerFila()
+    if (fila.some((x) => NOMES[x.ia])) chamarTrabalho() // sobra de uma conversa que fechou antes
+    const cru = l ? recente(fila.filter((x) => String(x.falas.at(-1).raiz).toLowerCase() === l.raiz.toLowerCase() && !x.nome.includes(idDe(d))).sort((a, b) => b.parada - a.parada).flatMap((x) => x.falas)) : ''
+    return responder(ia, evento || 'SessionStart', l && paraLembrar(ler(l.caminho), l.caminho, undefined, ler(`${l.base}/Sobre você.md`), cru))
   }
   if (acao === 'pedido') {
     enfileirar(ia, d, [{ role: 'user', text: d.prompt }])
@@ -144,41 +158,74 @@ export function atender(ia, acao, d) {
 }
 
 // ---------- resumo, com a mesma IA da conversa ----------
+// O Codex carrega uns 19 mil tokens de instruções e ferramentas antes de ler o pedido. Resumir não usa nada disso: sem eles, uns 3 mil.
+const SEM = ['hooks', 'shell_tool', 'unified_exec', 'sleep_tool', 'code_mode_host', 'workspace_dependencies', 'shell_snapshot', 'apps', 'plugins', 'multi_agent', 'browser_use', 'browser_use_external', 'browser_use_full_cdp_access', 'computer_use', 'image_generation', 'goals', 'memories', 'tool_suggest', 'in_app_browser', 'remote_plugin', 'plugin_sharing', 'skill_mcp_dependency_install']
+const BASE = 'Você resume conversas em notas. Responda só com JSON, sem usar ferramentas.'
+const win = process.platform === 'win32' // no Windows estes programas são arquivos .cmd: precisam do shell. Os argumentos são fixos; a conversa vai pela entrada.
+function rodar(programa, args, mais = {}) {
+  const opcoes = { cwd: path.join(CASA, 'vazia'), encoding: 'utf8', timeout: 180000, maxBuffer: 1 << 25, windowsHide: true, ...mais, env: { ...process.env, LEMBRA_FILHO: '1', ...mais.env } }
+  return win ? spawnSync([programa, ...args.map((a) => (/[^\w.-]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a))].join(' '), { ...opcoes, shell: true }) : spawnSync(programa, args, opcoes)
+}
+const doCodex = ['exec', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '--sandbox', 'read-only', '--json', '-c', 'model_reasoning_effort="low"']
 const RESUMIR = {
-  codex: (c) => ['codex', ['exec', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check', '--sandbox', 'read-only', '--disable', 'hooks', '-c', 'model_reasoning_effort="low"', ...(c.modelo_codex ? ['-m', c.modelo_codex] : []), '-']],
-  gemini: (c) => ['gemini', ['--output-format', 'json', ...(c.modelo_gemini ? ['-m', c.modelo_gemini] : ['-m', 'flash'])]],
-  cursor: (c) => ['cursor-agent', ['-p', '--output-format', 'text', '--mode', 'ask', ...(c.modelo_cursor ? ['--model', c.modelo_cursor] : [])]],
+  codex: (c, instrucoes) => {
+    const existem = new Set((rodar('codex', ['features', 'list']).stdout || '').split('\n').map((l) => l.trim().split(/\s+/)[0]))
+    const enxuto = [...SEM.filter((f) => existem.has(f)).flatMap((f) => ['--disable', f]), ...[`model_instructions_file="${barra(instrucoes)}"`, 'include_permissions_instructions=false', 'include_environment_context=false', 'include_collaboration_mode_instructions=false', 'include_apps_instructions=false', 'skills.include_instructions=false', 'project_doc_max_bytes=0', 'web_search="disabled"', 'agents.enabled=false'].flatMap((x) => ['-c', x])]
+    const modelo = c.modelo_codex ? ['-m', c.modelo_codex] : []
+    return [['codex', [...doCodex, ...enxuto, ...modelo, '-']], ['codex', [...doCodex, '--disable', 'hooks', ...modelo, '-']]] // o segundo só se esta versão recusar o modo enxuto
+  },
+  gemini: (c, instrucoes) => [['gemini', ['--output-format', 'json', '-m', c.modelo_gemini || 'flash'], { env: { GEMINI_SYSTEM_MD: instrucoes } }]],
+  cursor: (c) => [['cursor-agent', ['-p', '--output-format', 'text', '--mode', 'ask', ...(c.modelo_cursor ? ['--model', c.modelo_cursor] : [])]]],
+}
+
+function lerResposta(ia, saida) {
+  if (ia === 'gemini') {
+    const d = lerJson(saida)
+    const tokens = Object.values(d?.stats?.models || {}).reduce((s, m) => s + (m.tokens?.total || 0), 0)
+    return { texto: d?.response ?? saida, tokens }
+  }
+  if (ia !== 'codex') return { texto: saida, tokens: 0 }
+  const eventos = saida.split('\n').flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
+  const fala = eventos.filter((e) => e.item?.type === 'agent_message').at(-1)?.item.text
+  const u = eventos.filter((e) => e.usage).at(-1)?.usage
+  return { texto: fala ?? saida, tokens: (u?.input_tokens || 0) + (u?.output_tokens || 0) }
+}
+
+function somarGasto(ia, tokens) {
+  const p = path.join(CASA, 'gasto.json')
+  let g = {}
+  try { g = JSON.parse(ler(p)) || {} } catch { /* primeira vez */ }
+  if (g.dia !== dia()) g = { dia: dia() }
+  g[ia] = { vezes: (g[ia]?.vezes || 0) + 1, tokens: (g[ia]?.tokens || 0) + tokens }
+  gravar(p, JSON.stringify(g))
 }
 
 function resumir(ia, pedido) {
-  const [programa, args] = RESUMIR[ia](config())
-  const vazia = path.join(CASA, 'vazia')
-  fs.mkdirSync(vazia, { recursive: true })
-  const win = process.platform === 'win32' // no Windows estes programas são arquivos .cmd: precisam do shell. Os argumentos são fixos; a conversa vai pela entrada.
-const opcoes = { cwd: vazia, input: pedido, encoding: 'utf8', timeout: 180000, maxBuffer: 1 << 25, windowsHide: true, env: { ...process.env, LEMBRA_FILHO: '1' } }
-  const r = win ? spawnSync([programa, ...args.map((a) => (/[^\w.-]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a))].join(' '), { ...opcoes, shell: true }) : spawnSync(programa, args, opcoes)
+  fs.mkdirSync(path.join(CASA, 'vazia'), { recursive: true })
+  const instrucoes = path.join(CASA, 'instrucoes.md')
+  if (ler(instrucoes) !== BASE) gravar(instrucoes, BASE)
+  let r
+  for (const [programa, args, mais] of RESUMIR[ia](config(), instrucoes)) {
+    r = rodar(programa, args, { input: pedido, ...mais })
+    if (!r.error && r.status === 0) break
+  }
   if (r.error || r.status !== 0) throw new Error(`${NOMES[ia]} não resumiu: ${(r.error?.message || r.stderr || `código ${r.status}`).trim().slice(-300)}`)
-  let texto = r.stdout
-  if (ia === 'gemini') texto = lerJson(texto)?.response ?? texto
+  const { texto, tokens } = lerResposta(ia, r.stdout)
+  somarGasto(ia, tokens)
   const m = lerJson(texto)
   if (!m) throw new Error('o resumo veio ilegível')
-  return m
+  return { m, tokens }
 }
 
-async function resumirArquivo(nomeDoArquivo) {
-  const p = path.join(FILA, nomeDoArquivo)
-  const [ia, id] = nomeDoArquivo.replace(/\.jsonl$/, '').split('--')
-  if (!NOMES[ia]) return
-  const bruto = ler(p)
-  const falas = (bruto || '').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
-  if (!falas.some((f) => f.role === 'assistant') && Date.now() - fs.statSync(p).mtimeMs < 600000) return // a resposta ainda vem
-  const l = lugar(falas.at(-1)?.onde)
+async function resumirArquivo({ nome, p, bruto, falas, ia }) {
+  const id = nome.replace(/\.jsonl$/, '').split('--')[1]
+  const l = lugar(falas.at(-1).raiz)
   if (!l) throw new Error('falta escolher o cofre do Obsidian')
   const novo = trecho(falas)
   const ctx = path.join(CASA, 'antes', `${ia}--${id}.txt`)
   if (novo) {
     const sobre = `${l.base}/Sobre você.md`
-    const m = resumir(ia, pedidoDeResumo(semSegredo(ler(l.caminho) ?? notaNova(l.nome, l.raiz)), ler(ctx) || '', novo, semSegredo(ler(sobre) || '')))
+    const { m, tokens } = resumir(ia, pedidoDeResumo(semSegredo(ler(l.caminho) ?? notaNova(l.nome, l.raiz)), ler(ctx) || '', novo, semSegredo(ler(sobre) || '')))
     const { feito } = await comVez(l.pasta, () => mudarNota(l.caminho, notaNova(l.nome, l.raiz), (n) => aplicar(n, m, dia())))
     if (Array.isArray(m.sobre_voce) && m.sobre_voce.length) feito.push(...(await comVez(l.base, () => mudarNota(sobre, NOTA_SOBRE, (n) => aplicarSobre(n, m, dia())))).feito.map((f) => `Sobre você: ${f.replace(/^Preferências: /, '')}`))
     if (feito.length) {
@@ -189,13 +236,12 @@ async function resumirArquivo(nomeDoArquivo) {
       const antes = ler(`${pasta}/${diario}`) ?? `# Conversa de ${dia()} com o ${NOMES[ia]}\n\nProjeto: [[Lembra/${l.pasta.split('/').pop()}/Memória|${l.nome}]]\n`
       gravar(`${pasta}/${diario}`, `${antes.replace(/\s*$/, '')}\n\n**${carimbo().slice(11)}**\n${feito.map((f) => `- ${f}`).join('\n')}\n`)
     }
-    anotar(`${NOMES[ia]}: guardei ${feito.length} em ${l.nome}`)
-    gravar(ctx, novo.slice(-4000))
+    anotar(`${NOMES[ia]}: guardei ${feito.length} em ${l.nome}, ${tokens || '?'} tokens`)
+    gravar(ctx, novo.slice(-1500))
   }
   const agora = ler(p) || '' // falas que chegaram durante o resumo continuam na fila
   const resto = agora.startsWith(bruto) ? agora.slice(bruto.length) : ''
   if (resto) gravar(p, resto); else fs.rmSync(p, { force: true })
-  return Boolean(resto)
 }
 
 export async function trabalhar() {
@@ -203,23 +249,31 @@ export async function trabalhar() {
   const vez = path.join(CASA, 'trabalhando')
   try { if (Date.now() - fs.statSync(vez).mtimeMs > 600000) fs.rmSync(vez, { force: true }) } catch { /* ninguém trabalhando */ }
   try { fs.writeFileSync(vez, String(process.pid), { flag: 'wx' }) } catch { return } // já há um; ele olha a fila de novo antes de sair
+  const falhas = {}
   try {
-    for (let volta = 0; volta < 5; volta++) {
-      let mais = false
-      for (const f of fs.readdirSync(FILA).filter((n) => n.endsWith('.jsonl'))) {
-        const t = new Date()
-        fs.utimesSync(vez, t, t)
-        try { mais = (await resumirArquivo(f)) || mais } catch (e) { anotar(`não guardei ${f.split('--')[0]}: ${e.message}. Fica na fila.`) }
+    for (;;) { // fica por perto enquanto houver conversa esperando para juntar um lote; dormindo, não gasta nada
+      const fila = lerFila().filter((x) => NOMES[x.ia] && (falhas[x.nome] || 0) < 2)
+      if (!fila.length) break
+      for (const x of fila.filter(pronta)) {
+        const agora = new Date()
+        fs.utimesSync(vez, agora, agora)
+        try { await resumirArquivo(x) } catch (e) { falhas[x.nome] = (falhas[x.nome] || 0) + 1; anotar(`não guardei ${x.ia}: ${e.message}. Fica na fila.`) } // tenta de novo na próxima conversa
       }
-      if (!mais) { await dormir(1500); if (!fs.readdirSync(FILA).some((n) => n.endsWith('.jsonl') && Date.now() - fs.statSync(path.join(FILA, n)).mtimeMs < 4000)) break }
+      if (process.env.LEMBRA_SEM_FILHO) break
+      const agora = new Date()
+      fs.utimesSync(vez, agora, agora)
+      await dormir(Math.min(15000, PAUSA || 1000))
     }
   } finally { fs.rmSync(vez, { force: true }) }
 }
 
 function estado() {
   const l = lugar(process.cwd())
-  const fila = fs.existsSync(FILA) ? fs.readdirSync(FILA).length : 0
-  console.log(`Cofre: ${config().cofre || 'não escolhido'}\nNotas desta pasta: ${l?.caminho || '-'}\nConversas esperando para guardar: ${fila}\nÚltimas anotações:\n${(ler(path.join(CASA, 'registro.txt')) || 'nenhuma').trim().split('\n').slice(-5).join('\n')}`)
+  const fila = lerFila().length
+  let g = {}
+  try { g = JSON.parse(ler(path.join(CASA, 'gasto.json'))) || {} } catch { /* nada gasto */ }
+  const gasto = g.dia === dia() ? Object.entries(g).filter(([k]) => NOMES[k]).map(([k, v]) => `${NOMES[k]} ${v.tokens} tokens em ${v.vezes}`).join(', ') : ''
+  console.log(`Cofre: ${config().cofre || 'não escolhido'}\nNotas desta pasta: ${l?.caminho || '-'}\nConversas esperando para guardar: ${fila}\nGasto do Lembra hoje: ${gasto || 'nenhum'}\nÚltimas anotações:\n${(ler(path.join(CASA, 'registro.txt')) || 'nenhuma').trim().split('\n').slice(-5).join('\n')}`)
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {

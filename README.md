@@ -41,7 +41,7 @@ O que já foi testado de verdade está em [TESTES.md](https://github.com/verobez
 
 ## O que ele faz
 
-- **Guarda:** depois de cada resposta, lê só a parte nova da conversa e anota o que vale lembrar.
+- **Guarda:** junta várias respostas e anota de uma vez o que vale lembrar.
 - **Lembra:** cada conversa nova começa com a memória daquele projeto. Um projeto não vê a memória do outro.
 - **Conhece você:** o que você disser que vale sempre fica em `Sobre você.md` e entra em todos os projetos.
 - **Acha o antigo:** quando a memória cresce, os itens velhos saem do começo e voltam quando o assunto aparece.
@@ -72,14 +72,27 @@ Seu cofre/Lembra/
 
 Opções em `/config`: pasta, limpeza automática, porcentagem, recados e o modelo que resume.
 
+## Quanto gasta
+
+O Lembra só usa a IA para anotar, e faz isso por lote: quando juntou bastante conversa ou quando ela fica 20 minutos parada. Até lá, a conversa seguinte já recebe um resumo cru do que foi dito, sem gasto.
+
+Medido numa conversa de teste com 14 perguntas, versão 0.2.0 contra 0.2.1:
+
+| | Antes | Agora |
+|---|---|---|
+| Claude (Haiku) | 61 mil tokens em 14 anotações | cerca de 16 mil em 3 |
+| Codex | cerca de 310 mil (estimado) | 16,6 mil em 3 |
+
+Os 11 pontos importantes da conversa continuaram nas notas. Cada conversa nova também carrega a memória do projeto, até uns 3 mil tokens. Seu gasto do dia aparece em `/lembra`; nas outras IAs, em `node ~/.lembra/programa/outras/lembra.mjs estado`.
+
 ## Bom saber
 
-- O resumo é feito pela mesma IA da conversa, com a sua conta, e gasta um pouco da cota. Nada vai para outra empresa. No Codex, dá para escolher um modelo mais barato em `~/.lembra/config.json`: `"modelo_codex": "NOME"`.
+- O resumo é feito pela mesma IA da conversa, com a sua conta. Nada vai para outra empresa. No Codex, dá para escolher um modelo mais barato em `~/.lembra/config.json`: `"modelo_codex": "NOME"`.
 - Senhas e chaves com formato conhecido são trocadas por `[segredo removido]`. Nenhum filtro pega tudo: não escreva senhas na conversa.
 - Só guarda o que for conversado depois de instalado.
 - Conversas de robôs (`claude -p`) e em pastas temporárias não entram. Para incluir, ligue "Guardar conversas de robôs".
 - A limpeza automática espera agentes e comandos em segundo plano terminarem, até 94%.
-- Fora do Claude, o que espera para ser guardado fica em `~/.lembra`. Para ver: `node ~/.lembra/programa/outras/lembra.mjs estado`.
+- O que espera para virar nota fica em `~/.lembra`, no seu computador, já sem as senhas reconhecidas. Para ver: `node ~/.lembra/programa/outras/lembra.mjs estado`.
 
 Ideias estudadas para a versão 0.2: [ai-memory](https://github.com/akitaonrails/ai-memory) (MIT) e [agentcairn](https://github.com/ccf/agentcairn) (Apache-2.0). Nenhum código foi copiado.
 

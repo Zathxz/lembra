@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'claude-code/testing'
-import { aplicar, continuacaoServe, lerJson, nomeSeguro, notaNova, paraLembrar, pastaDaNota, semSegredo, trecho } from '../hooks/memoria.js'
+import { aplicar, continuacaoServe, falasDe, lerJson, pedidoDeResumo, recente, nomeSeguro, notaNova, paraLembrar, pastaDaNota, semSegredo, trecho } from '../hooks/memoria.js'
 
 const D = '27/12/2026'
 const base = () => notaNova('Loja', 'C:/projetos/loja')
@@ -61,6 +61,25 @@ describe('segredos', () => {
   test('segredo não entra pela nota nem pelo trecho', () => {
     expect(aplicar(base(), { aprendizados: ['A senha do painel é Lua2026x'] }, D).nota.includes('Lua2026x')).toBe(false)
     expect(trecho([{ role: 'user', text: 'minha senha: Lua2026x' }]).includes('Lua2026x')).toBe(false)
+  })
+})
+
+describe('gasto', () => {
+  test('a nota da limpeza não volta para ser resumida', () => {
+    expect(falasDe([{ role: 'user', text: 'The lembra plugin sent a message:\n[Lembra: continuação automática]\nx' }, { role: 'user', text: 'oi' }]).length).toBe(1)
+  })
+  test('o pedido de resumo tem teto, mesmo com nota e conversa enormes', () => {
+    let n = base()
+    for (let i = 0; i < 80; i++) n = aplicar(n, { aprendizados: [`Item ${i} ${'x'.repeat(300)}`] }, D).nota
+    const conversa = Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: 'y '.repeat(9000) }))
+    expect(pedidoDeResumo(n, '', trecho(conversa), '').length < 42000).toBe(true)
+    expect(trecho([{ role: 'assistant', text: 'z'.repeat(9000) }]).length < 1600).toBe(true)
+  })
+  test('conversa que ainda não virou nota vai curta para a próxima', () => {
+    const t = recente(falasDe([{ role: 'user', text: 'A fonte vai ser Verdana. '.repeat(200) }, { role: 'assistant', text: 'ok' }]))
+    expect(t).toContain('Verdana')
+    expect(t.length < 1200).toBe(true)
+    expect(recente([])).toBe('')
   })
 })
 
