@@ -1,0 +1,41 @@
+{
+  "name": "lembra",
+  "version": "0.1.0",
+  "description": "Guarda no seu Obsidian o que foi decidido na conversa, lembra na próxima e limpa sozinho quando enche",
+  "author": { "name": "Lembra" },
+  "license": "MIT",
+  "keywords": ["memory", "obsidian", "memoria", "context"],
+  "userConfig": {
+    "cofre": {
+      "type": "directory",
+      "title": "Pasta do Obsidian",
+      "description": "O cofre onde guardar as notas. Vazio: se você só tem um cofre, ele é achado sozinho"
+    },
+    "limpeza": {
+      "type": "boolean",
+      "title": "Limpar sozinho",
+      "description": "Quando a conversa enche, salva, limpa e continua nela mesma",
+      "default": true
+    },
+    "limpar_em": {
+      "type": "number",
+      "title": "Limpar em (%)",
+      "description": "Quanto da conversa pode encher antes da limpeza",
+      "default": 90,
+      "min": 5,
+      "max": 95
+    },
+    "recados": {
+      "type": "boolean",
+      "title": "Recados entre IAs",
+      "description": "Lê recados que outra IA deixou na pasta Lembra/Recados do cofre",
+      "default": false
+    },
+    "modelo": {
+      "type": "string",
+      "title": "Modelo que resume",
+      "description": "Escolhe o que vale guardar depois de cada resposta. Gasta um pouco da sua cota",
+      "default": "haiku"
+    }
+  }
+}

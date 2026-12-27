@@ -1,0 +1,4 @@
+{
+  "description": "Lembra: memória no Obsidian",
+  "modules": ["./register.js"]
+}

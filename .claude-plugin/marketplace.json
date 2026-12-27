@@ -1,0 +1,8 @@
+{
+  "name": "lembra",
+  "owner": { "name": "Lembra" },
+  "description": "Memória do Claude no seu Obsidian",
+  "plugins": [
+    { "name": "lembra", "source": "./plugin", "description": "Guarda a conversa no Obsidian, lembra na próxima e limpa sozinho quando enche" }
+  ]
+}
