@@ -11,14 +11,14 @@ O Obsidian fica como é, sem nenhum plugin.
 **Só no Claude Code** (2.1.293 ou mais novo), sem instalar mais nada. Escreva na conversa:
 
 ```
-/plugin marketplace add verobezileonardo-stack/lembra
+/plugin marketplace add Zathxz/lembra
 /plugin install lembra@lembra
 ```
 
 **No Claude, Codex, Gemini CLI e Cursor**, com o [Node](https://nodejs.org) 18 ou mais novo. No terminal:
 
 ```
-git clone https://github.com/verobezileonardo-stack/lembra
+git clone https://github.com/Zathxz/lembra
 cd lembra
 node plugin/instalar.mjs
 ```
@@ -37,7 +37,7 @@ Para desligar tudo: `node plugin/instalar.mjs --tirar`. As notas ficam.
 | Cursor | sim, com o `cursor-agent` instalado | não |
 | Sites (ChatGPT, Gemini no navegador) | não | não |
 
-O que já foi testado de verdade está em [TESTES.md](https://github.com/verobezileonardo-stack/lembra/blob/main/TESTES.md).
+O que já foi testado de verdade está em [TESTES.md](https://github.com/Zathxz/lembra/blob/main/TESTES.md).
 
 ## O que ele faz
 
@@ -96,4 +96,4 @@ Os 11 pontos importantes da conversa continuaram nas notas. Cada conversa nova t
 
 Ideias estudadas para a versão 0.2: [ai-memory](https://github.com/akitaonrails/ai-memory) (MIT) e [agentcairn](https://github.com/ccf/agentcairn) (Apache-2.0). Nenhum código foi copiado.
 
-Quer melhorar? Veja [CONTRIBUTING.md](https://github.com/verobezileonardo-stack/lembra/blob/main/CONTRIBUTING.md). Licença MIT.
+Quer melhorar? Veja [CONTRIBUTING.md](https://github.com/Zathxz/lembra/blob/main/CONTRIBUTING.md). Licença MIT.
