@@ -85,14 +85,22 @@ Medido numa conversa de teste com 14 perguntas, versão 0.2.0 contra 0.2.1:
 
 Os 11 pontos importantes da conversa continuaram nas notas. Cada conversa nova também carrega a memória do projeto, até uns 3 mil tokens. Seu gasto do dia aparece em `/lembra`; nas outras IAs, em `node ~/.lembra/programa/outras/lembra.mjs estado`.
 
+## Privacidade
+
+- **As notas ficam no seu Obsidian, no seu computador**, em texto comum. Se o cofre for sincronizado, elas vão junto para a nuvem.
+- **O que uma IA anota, a outra lê.** Se você liga o Lembra em mais de uma IA, o que disse a uma pode entrar na conversa com a outra, que é de outra empresa. Para evitar, ligue em uma só.
+- **O filtro é limitado.** Ele procura senhas e chaves em formatos conhecidos e troca por `[segredo removido]`. Não procura CPF, cartão, endereço nem outros dados pessoais. Não escreva isso nas conversas.
+- **Sobras:** o que espera para virar nota, e um trecho curto das conversas do Codex, Gemini e Cursor, fica em `~/.lembra`. Desligar não apaga essa pasta; você pode apagar.
+- **Não tire a linha `pasta:`** do começo da nota. É ela que separa dois projetos com o mesmo nome.
+- O plugin não tem telemetria e não envia suas notas pela internet por conta própria.
+
 ## Bom saber
 
-- O resumo é feito pela mesma IA da conversa, com a sua conta. Nada vai para outra empresa. No Codex, dá para escolher um modelo mais barato em `~/.lembra/config.json`: `"modelo_codex": "NOME"`.
-- Senhas e chaves com formato conhecido são trocadas por `[segredo removido]`. Nenhum filtro pega tudo: não escreva senhas na conversa.
+- O resumo é feito pela mesma IA da conversa, com a sua conta. No Codex, dá para escolher um modelo mais barato em `~/.lembra/config.json`: `"modelo_codex": "NOME"`.
 - Só guarda o que for conversado depois de instalado.
 - Conversas de robôs (`claude -p`) e em pastas temporárias não entram. Para incluir, ligue "Guardar conversas de robôs".
 - A limpeza automática espera agentes e comandos em segundo plano terminarem, até 94%.
-- O que espera para virar nota fica em `~/.lembra`, no seu computador, já sem as senhas reconhecidas. Para ver: `node ~/.lembra/programa/outras/lembra.mjs estado`.
+- Para ver o que espera para virar nota nas outras IAs: `node ~/.lembra/programa/outras/lembra.mjs estado`.
 
 Ideias estudadas para a versão 0.2: [ai-memory](https://github.com/akitaonrails/ai-memory) (MIT) e [agentcairn](https://github.com/ccf/agentcairn) (Apache-2.0). Nenhum código foi copiado.
 

@@ -28,7 +28,7 @@ Pode mexer à vontade. Português ou inglês, tanto faz. *English issues and pul
 - **Simples:** sem banco de dados, sem servidor ligado e sem dependências.
 - **A nota é da pessoa:** nunca apagar o que ela escreveu.
 - **Um projeto não vê o outro.**
-- **Privado:** nada vai para outra empresa além da IA que ela já está usando. Sem telemetria.
+- **Privado:** o plugin só entrega as notas às IAs que a pessoa ligou. Sem telemetria.
 - **Falha nossa não atrapalha a conversa.**
 
 ## Onde mais precisamos de ajuda
